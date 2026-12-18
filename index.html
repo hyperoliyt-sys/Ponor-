@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PONOR+ — Posádková hra (štýl PONOR.sk)</title>
+  <style>
+    :root {
+      --bg-0: #030e18;
+      --glass: rgba(7, 26, 43, 0.8);
+      --glass-border: rgba(114, 218, 255, 0.22);
+      --text: #eef9ff;
+      --muted: #98bdd3;
+      --accent: #32d2ff;
+      --gold: #ffcf5c;
+      --ok: #46e39b;
+      --bad: #ff6b7a;
+      --anim-dur: 0.35s;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg-0);
+      overflow-x: hidden;
+    }
+    #ocean-bg {
+      position: fixed; inset: 0; z-index: -3;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(50, 210, 255, 0.24), transparent 44%),
+        radial-gradient(circle at 86% 24%, rgba(0, 128, 200, 0.2), transparent 50%),
+        linear-gradient(180deg, #0a314f 0%, #051828 58%, #01070e 100%);
+      transition: filter 0.55s ease;
+      animation: oceanDrift 14s ease-in-out infinite alternate;
+    }
+    @keyframes oceanDrift { from { transform: scale(1) translateY(0); } to { transform: scale(1.05) translateY(-12px); } }
+    #bubbles { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; }
+    .bubble { position: absolute; bottom: -24px; border-radius: 50%; background: rgba(185, 242, 255, 0.24); animation: rise linear infinite; }
+    @keyframes rise { from { transform: translateY(0); opacity: 0; } 15% { opacity: 0.65; } to { transform: translateY(-112vh); opacity: 0; } }
+    .anim-enter { animation: cardEnter var(--anim-dur) cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .anim-pop { animation: cardPop var(--anim-dur) cubic-bezier(0.2, 1.15, 0.3, 1) both; }
+    .shake { animation: shakeErr 0.32s ease; }
+    @keyframes cardEnter { from { opacity: 0; transform: translateY(12px) scale(0.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes cardPop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    @keyframes shakeErr { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+    body.anim-fast { --anim-dur: 0.16s; }
+    body.anim-off, body.anim-off * { animation: none !important; transition: none !important; }
+    body.hide-modules #module-bar { display: none; }
+    .shell { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+    .card {
+      background: var(--glass); border: 1px solid var(--glass-border); border-radius: 20px;
+      backdrop-filter: blur(14px); padding: 20px; box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+    }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 0.92rem; }
+    .scale-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 8px 12px; border-radius: 12px;
+      background: rgba(2, 12, 22, 0.62); border: 1px solid rgba(114, 218, 255, 0.14); font-size: 0.8rem; color: var(--muted);
+    }
+    .scale-strip b { color: var(--text); }
+    .scale-strip .gold, .scale-strip .gold b { color: var(--gold); }
+    .menu-header, .hud-top, .section-head, .profile-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .brand-row, .hud-brand, .meta-row, .menu-actions-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 1.9rem; letter-spacing: 0.04em; }
+    h2 { margin: 0 0 10px; font-size: 1.1rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); }
+    .badge-rare { color: #8be7ff; border-color: rgba(139, 231, 255, 0.35); }
+    .badge-rare.epic { color: #c79bff; border-color: rgba(199, 155, 255, 0.45); }
+    .badge-rare.mythic { color: #ff85c0; border-color: rgba(255, 133, 192, 0.5); }
+    .badge-gold { color: var(--gold); border-color: rgba(255, 207, 92, 0.55); background: rgba(255, 207, 92, 0.12); }
+    .badge-scania { color: #ff9f43; border-color: rgba(255, 159, 67, 0.55); background: rgba(255, 159, 67, 0.14); }
+    .module-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .mod-chip { font-size: 0.78rem; padding: 5px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: var(--muted); }
+    .mod-chip.active { color: var(--gold); border-color: rgba(255, 207, 92, 0.5); background: rgba(255, 207, 92, 0.12); }
+    .perks-banner { margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 207, 92, 0.12); border: 1px solid rgba(255, 207, 92, 0.4); color: var(--gold); }
+    .menu-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; margin-bottom: 16px; }
+    .profile-box, .board-box, .vessel-box { background: rgba(4, 18, 30, 0.58); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 14px; }
+    .vessel-box { margin-bottom: 16px; }
+    .vessel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .vessel-card { text-align: left; padding: 12px; border-radius: 14px; border: 1px solid rgba(126, 224, 255, 0.2); background: rgba(8, 28, 46, 0.72); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+    .vessel-card.selected { border-color: var(--gold); background: rgba(255, 207, 92, 0.12); }
+    .vessel-card.locked { opacity: 0.62; border-style: dashed; }
+    .vessel-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+    .vessel-meta { font-size: 0.78rem; color: var(--muted); }
+    .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .field-label { display: block; font-size: 0.85rem; color: var(--muted); margin: 8px 0 4px; text-align: left; }
+    input[type="text"], input[type="password"], .select-input { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(2, 11, 20, 0.78); color: var(--text); font-size: 0.96rem; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.9rem; color: var(--text); text-align: left; }
+    .code-row, .guess-form { display: flex; gap: 8px; margin-top: 8px; }
+    .guess-form input { flex: 1; }
+    .stats-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .stats-mini > div, .hud-metrics > div { background: rgba(255, 255, 255, 0.05); border-radius: 12px; padding: 8px 12px; min-width: 74px; }
+    .stats-mini span, .hud-metrics span { display: block; font-size: 0.74rem; color: var(--muted); }
+    .hud-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+    .modes-box { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mode-tile { text-align: left; padding: 14px; border-radius: 16px; border: 1px solid rgba(126, 224, 255, 0.25); background: rgba(8, 30, 48, 0.75); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .mode-tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .mode-title { font-weight: 700; font-size: 1rem; }
+    .mode-desc { font-size: 0.82rem; color: var(--muted); }
+    .mode-tag { align-self: flex-start; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: rgba(56, 214, 255, 0.14); color: var(--accent); }
+    .mode-tile.locked-mode { opacity: 0.75; border-style: dashed; }
+    .scoreboard { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .scoreboard li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); font-size: 0.88rem; }
+    .scoreboard li.top1 { border: 1px solid rgba(255, 207, 92, 0.45); color: var(--gold); }
+    .stage-grid { display: grid; grid-template-columns: 190px 1fr; gap: 16px; }
+    .shaft { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-height: 310px; }
+    .sonar-ring { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(56, 214, 255, 0.35); top: 50%; left: 50%; transform: translate(-50%, -50%); animation: sonarPulse 3.2s ease-out infinite; pointer-events: none; }
+    @keyframes sonarPulse { 0% { width: 30px; height: 30px; opacity: 0.7; } 100% { width: 180px; height: 180px; opacity: 0; } }
+    .zone-label, .shaft-bottom { font-size: 0.78rem; color: var(--muted); text-align: center; z-index: 1; }
+    .shaft-track { position: relative; flex: 1; width: 4px; margin: 12px 0; background: rgba(126, 224, 255, 0.25); border-radius: 4px; z-index: 1; }
+    .sub-wrap { position: absolute; top: 0; left: 50%; transform: translate(-50%, 0); text-align: center; transition: transform 0.45s ease; }
+    .ship-icon { font-size: 1.5rem; animation: bob 2.4s ease-in-out infinite; }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    .sub-label { font-size: 0.75rem; color: var(--accent); white-space: nowrap; }
+    .bars { display: grid; gap: 6px; margin: 12px 0; }
+    .bar { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease; }
+    .timer-fill-inner { width: 100%; background: var(--gold); }
+    .clue { font-size: 1.06rem; line-height: 1.5; margin: 10px 0; }
+    .sonar-tip { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(56, 214, 255, 0.12); border: 1px solid rgba(56, 214, 255, 0.35); color: #bdf1ff; font-size: 0.9rem; }
+    .feedback { min-height: 22px; margin-top: 8px; font-size: 0.92rem; text-align: left; }
+    .feedback.ok { color: var(--ok); }
+    .feedback.bad { color: var(--bad); }
+    .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .chip-ok { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: rgba(70, 227, 155, 0.14); border: 1px solid rgba(70, 227, 155, 0.35); color: var(--ok); font-size: 0.84rem; }
+    .chip-meta { font-size: 0.74rem; color: var(--text); opacity: 0.85; }
+    .card-footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .center-footer { justify-content: center; }
+    .btn { padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); color: var(--text); font-weight: 600; cursor: pointer; }
+    .btn.small-btn { padding: 6px 10px; font-size: 0.82rem; }
+    .btn.primary { background: linear-gradient(135deg, #1cb5e0, #0072ff); border-color: transparent; color: #fff; }
+    .btn.ghost { background: rgba(255, 255, 255, 0.05); }
+    .unlock-overlay { position: fixed; inset: 0; z-index: 50; background: rgba(2, 10, 18, 0.82); display: grid; place-items: center; padding: 16px; }
+    .unlock-card { max-width: 440px; width: 100%; text-align: center; background: #09243b; border: 1px solid rgba(255, 207, 92, 0.5); border-radius: 22px; padding: 24px; }
+    .auth-card { text-align: left; }
+    .unlock-kicker { font-size: 0.75rem; letter-spacing: 0.12em; color: var(--gold); }
+    .unlock-module { margin: 10px 0; font-size: 0.85rem; color: var(--accent); }
+    .unlock-tags { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
+    body.hud-neon .card { border-color: rgba(56, 214, 255, 0.65); }
+    body.hud-cam .card { border-style: dashed; }
+    body.ray-boost #ocean-bg { saturate: 1.35; }
+    body.rig-scania .card { border-color: rgba(255, 159, 67, 0.55); }
+    body.vault-pro .board-box { border-color: rgba(255, 207, 92, 0.45); }
+    @media (max-width: 900px) { .vessel-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 780px) { .menu-grid, .stage-grid, .modes-box, .bottom-grid, .vessel-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="ocean-bg"></div>
+  <div id="bubbles" aria-hidden="true"></div>
+
+  <div id="unlock-overlay" class="unlock-overlay hidden" role="dialog" aria-modal="true">
+    <div class="unlock-card anim-pop">
+      <div class="unlock-kicker">SNOVÝ KÓD AKTIVOVANÝ</div>
+      <h2 id="unlock-title">PONOR+</h2>
+      <p id="unlock-sub" class="muted">Aktívne plavidlo: PONOR+ VIP</p>
+      <div id="unlock-module" class="unlock-module">Modul: CORE · Denný limit zrušený</div>
+      <div id="unlock-tags" class="unlock-tags"></div>
+      <button id="unlock-close-btn" type="button" class="btn primary">Pokračovať</button>
+    </div>
+  </div>
+
+  <div id="auth-overlay" class="unlock-overlay hidden" role="dialog" aria-modal="true">
+    <div class="unlock-card auth-card anim-pop">
+      <div class="unlock-kicker">VELITEĽSTVO PONOR+</div>
+      <h2>Registrácia &amp; profil kapitána</h2>
+      <label class="field-label" for="auth-nick">Prezývka kapitána</label>
+      <input id="auth-nick" type="text" maxlength="20" placeholder="napr. Kapitán" />
+      <label class="field-label" for="auth-pin">PIN / heslo (voliteľné)</label>
+      <input id="auth-pin" type="password" maxlength="24" placeholder="••••" />
+      <label class="field-label" for="auth-motto">Heslo posádky</label>
+      <input id="auth-motto" type="text" maxlength="50" placeholder="Do hlbín bez strachu" />
+      <div id="auth-feedback" class="feedback"></div>
+      <div class="card-footer center-footer">
+        <button id="auth-register-btn" type="button" class="btn primary">Registrovať / Uložiť</button>
+        <button id="auth-login-btn" type="button" class="btn ghost">Prihlásiť</button>
+        <button id="auth-close-btn" type="button" class="btn ghost">Zavrieť</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-overlay" class="unlock-overlay hidden" role="dialog" aria-modal="true">
+    <div class="unlock-card auth-card anim-pop">
+      <div class="unlock-kicker">KONFIGURÁCIA</div>
+      <h2>Nastavenia PONOR+</h2>
+      <label class="field-label" for="set-hud">Vzhľad HUD</label>
+      <select id="set-hud" class="select-input">
+        <option value="glass">Glass (PONOR.sk štýl)</option>
+        <option value="neon">Neon</option>
+        <option value="cam">Kamera / Periskop</option>
+      </select>
+      <label class="field-label" for="set-audio-preset">Zvukový profil</label>
+      <select id="set-audio-preset" class="select-input">
+        <option value="sonar">Sonar</option>
+        <option value="v8">Hlboký V8</option>
+      </select>
+      <label class="field-label" for="set-bubbles">Hustota bublín</label>
+      <select id="set-bubbles" class="select-input">
+        <option value="8">Nízka (8)</option>
+        <option value="18" selected>Stredná (18)</option>
+        <option value="34">Vysoká (34)</option>
+        <option value="0">Vypnuté (0)</option>
+      </select>
+      <label class="field-label" for="set-anim-speed">Animácie rozhrania</label>
+      <select id="set-anim-speed" class="select-input">
+        <option value="normal">Normálne</option>
+        <option value="fast">Rýchle</option>
+        <option value="off">Vypnuté</option>
+      </select>
+      <label class="check-row"><input id="set-strict" type="checkbox" checked /><span>Prísna kontrola preklepov</span></label>
+      <label class="check-row"><input id="set-daily-seed" type="checkbox" checked /><span>Denné zadávanie (7 otázok)</span></label>
+      <label class="check-row"><input id="set-shake" type="checkbox" checked /><span>Efekt chvenia</span></label>
+      <label class="check-row"><input id="set-show-modules" type="checkbox" checked /><span>Zobrazovať lištu modulov</span></label>
+      <div class="card-footer center-footer">
+        <button id="settings-save-btn" type="button" class="btn primary">Uložiť</button>
+        <button id="settings-reset-quota-btn" type="button" class="btn ghost">Reset limitu</button>
+        <button id="settings-reset-btn" type="button" class="btn ghost">Predvolené</button>
+        <button id="settings-close-btn" type="button" class="btn ghost">Zavrieť</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="shell">
+    <section id="menu-screen" class="card menu-card anim-enter">
+      <header class="menu-header">
+        <div>
+          <div class="brand-row">
+            <h1 id="daily-issue-title">PONOR+</h1>
+            <span id="menu-plus-badge" class="badge badge-gold hidden">PONOR+</span>
+            <span id="menu-scania-badge" class="badge badge-scania hidden">SCANIA V8</span>
+            <span id="menu-rank-badge" class="badge badge-rare">Planktón</span>
+            <span id="menu-quota-badge" class="badge badge-rare">Limit: 5 / 5</span>
+          </div>
+          <p class="muted">7 otázok · 25 s · Dno 700 b · Súrodenecký duel &amp; Trojboj posádky</p>
+        </div>
+        <div class="menu-actions-top">
+          <button id="open-auth-btn" type="button" class="btn primary">Registrácia / Účet</button>
+          <button id="open-settings-btn" type="button" class="btn ghost">Nastavenia</button>
+          <button id="sound-toggle-btn" type="button" class="btn ghost">Zvuk: ZAP</button>
+          <button id="clear-board-btn" type="button" class="btn ghost">Vymazať tabuľku</button>
+        </div>
+      </header>
+
+      <div class="scale-strip">
+        <span>Planktón <b>10</b></span><span>Krab <b>15</b></span><span>Húf <b>30</b></span>
+        <span>Žralok <b>60</b></span><span>Kraken <b>85</b></span><span class="gold">You know ball <b>100</b></span>
+      </div>
+
+      <div id="module-bar" class="module-bar">
+        <span class="mod-chip" data-mod="audio">Audio: SONAR</span>
+        <span class="mod-chip" data-mod="hud">HUD: GLASS</span>
+        <span class="mod-chip" data-mod="physics">Fyzika: 1.00×</span>
+        <span class="mod-chip" data-mod="timer">Čas: 25 s</span>
+        <span class="mod-chip" data-mod="lex">Slovník: Prísny</span>
+        <span class="mod-chip" data-mod="vault">Limit: 5/5</span>
+      </div>
+
+      <div id="menu-plus-perks" class="perks-banner hidden"><strong id="menu-perks-text">PONOR+ aktívny</strong></div>
+
+      <div class="menu-grid">
+        <div class="profile-box">
+          <div class="profile-top">
+            <div><div class="muted">Prihlásený hráč</div><strong id="active-captain-label">Neprihlásený hosť</strong></div>
+            <button id="logout-btn" type="button" class="btn ghost small-btn hidden">Odhlásiť</button>
+          </div>
+          <label class="field-label" for="my-nick">Prezývka</label>
+          <input id="my-nick" type="text" maxlength="20" placeholder="Kapitán" />
+          <label class="field-label" for="dream-code-input">Snový kód (SEN-PONOR-PLUS, SESTRA-PONOR, SCANIA-V8)</label>
+          <div class="code-row">
+            <input id="dream-code-input" type="text" value="SEN-PONOR-PLUS" autocomplete="off" />
+            <button id="dream-code-btn" type="button" class="btn primary">Aktivovať</button>
+          </div>
+          <div id="dream-status" class="feedback"></div>
+          <div class="stats-mini">
+            <div><span class="muted">Najlepšie</span><strong id="menu-best">0 b</strong></div>
+            <div><span class="muted">Plavidlo</span><strong id="menu-rig">Štandard</strong></div>
+            <div><span class="muted">Presnosť</span><strong id="menu-accuracy">0%</strong></div>
+            <div><span class="muted">Denný limit</span><strong id="menu-quota-stat">5 / 5</strong></div>
+          </div>
+        </div>
+
+        <div class="modes-box">
+          <button id="start-classic-btn" type="button" class="mode-tile"><span class="mode-title">Denný ponor (7 × 25 s)</span><span class="mode-desc">Dno 700 b</span><span class="mode-tag">Hlavný</span></button>
+          <button id="start-blitz-btn" type="button" class="mode-tile"><span class="mode-title">Rýchloponor</span><span class="mode-desc">60 s · Náhodná téma</span><span class="mode-tag">Random</span></button>
+          <button id="start-chain-btn" type="button" class="mode-tile"><span class="mode-title">Reťazec</span><span class="mode-desc">25 s · Ďalší pojem</span><span class="mode-tag">Základ</span></button>
+          <button id="start-duo-btn" type="button" class="mode-tile"><span class="mode-title">Súrodenecký duel (2P)</span><span class="mode-desc">Ja vs Sestra · 3 kolá</span><span class="mode-tag">2P Duel</span></button>
+          <button id="start-crew-btn" type="button" class="mode-tile"><span class="mode-title">Trojboj posádky (3P)</span><span class="mode-desc">Ja · Sestra · Tatko</span><span class="mode-tag">3P Posádka</span></button>
+          <button id="start-audit-btn" type="button" class="mode-tile locked-mode"><span class="mode-title">Hĺbkový audit</span><span class="mode-desc">Len Žralok+</span><span id="audit-lock-label" class="mode-tag">Vyžaduje PONOR+</span></button>
+        </div>
+      </div>
+
+      <section class="vessel-box">
+        <div class="section-head"><h2>Výber plavidla</h2></div>
+        <div id="vessel-grid" class="vessel-grid"></div>
+      </section>
+
+      <div class="bottom-grid">
+        <div class="board-box"><h2>Rebríček ponorov</h2><ul id="menu-scoreboard" class="scoreboard"></ul></div>
+        <div class="board-box"><h2>Lodný denník</h2><ul id="menu-logbook" class="scoreboard"></ul></div>
+      </div>
+    </section>
+
+    <section id="game-screen" class="hidden anim-enter">
+      <div class="hud-top">
+        <div class="hud-brand"><strong>Denný ponor</strong><span id="game-plus-badge" class="badge badge-gold hidden">PONOR+</span><span id="game-scania-badge" class="badge badge-scania hidden">SCANIA V8</span></div>
+        <div class="hud-metrics"><div><span>Hĺbka</span><strong id="depth">0 m</strong></div><div><span>Body</span><strong id="score">0 / 700</strong></div><div><span>Séria</span><strong id="streak">0</strong></div><div><span>Čas</span><strong id="timer">25 s</strong></div></div>
+        <button id="to-menu-btn" type="button" class="btn ghost">Menu</button>
+      </div>
+      <div class="stage-grid">
+        <aside class="shaft card"><div class="sonar-ring"></div><div id="zone-label" class="zone-label">Húf</div><div class="shaft-track"><div id="sub-wrap" class="sub-wrap"><div id="ship-icon" class="ship-icon">🚤</div><div id="sub-label" class="sub-label">0 m</div></div></div><div class="shaft-bottom">-10 000 m</div></aside>
+        <div id="game-card" class="card play-card">
+          <div class="meta-row"><span id="category" class="badge badge-rare">Kategória</span><span id="rarity-preview" class="badge badge-rare">Pásmo</span><span id="round-info" class="muted">1 / 7</span></div>
+          <div class="bars"><div class="bar"><div id="progress-fill" class="bar-fill"></div></div><div class="bar timer-bar"><div id="timer-fill" class="bar-fill timer-fill-inner"></div></div></div>
+          <p id="clue" class="clue"></p>
+          <div id="sonar-tip" class="sonar-tip hidden"></div>
+          <form id="guess-form" class="guess-form"><input id="guess-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Ponoriť</button><button id="sonar-btn" type="button" class="btn ghost">Sonar (2)</button></form>
+          <div id="feedback" class="feedback"></div>
+          <div id="picks-summary" class="chips-wrap"></div>
+          <div class="card-footer"><button id="next-btn" type="button" class="btn primary hidden">Ďalšia</button><button id="reset-btn" type="button" class="btn ghost">Reštart</button><button id="end-btn" type="button" class="btn ghost">Ukončiť</button></div>
+        </div>
+        <div id="end-card" class="card play-card hidden"><h2>Ponor ukončený</h2><p id="end-summary" class="clue"></p><div class="card-footer"><button id="back-btn" type="button" class="btn primary">Hrať znova</button><button id="end-menu-btn" type="button" class="btn ghost">Menu</button></div></div>
+      </div>
+    </section>
+
+    <section id="blitz-screen" class="card play-card hidden anim-enter">
+      <div class="hud-top"><div class="hud-brand"><strong>Rýchloponor</strong><span id="blitz-topic-badge" class="badge badge-rare">Téma</span><span id="blitz-plus-badge" class="badge badge-gold hidden">PONOR+</span><span id="blitz-scania-badge" class="badge badge-scania hidden">SCANIA V8</span></div><div class="hud-metrics"><div><span>Čas</span><strong id="blitz-timer">60 s</strong></div><div><span>Zásahy</span><strong id="blitz-count">0</strong></div><div><span>Body</span><strong id="blitz-score">0</strong></div><div><span>Hĺbka</span><strong id="blitz-depth">0 m</strong></div></div><button id="blitz-menu-btn" type="button" class="btn ghost">Menu</button></div>
+      <div class="bar timer-bar"><div id="blitz-timer-fill" class="bar-fill timer-fill-inner"></div></div>
+      <p id="blitz-clue" class="clue"></p>
+      <form id="blitz-form" class="guess-form"><input id="blitz-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Pridať</button></form>
+      <div id="blitz-feedback" class="feedback"></div>
+      <div id="blitz-found" class="chips-wrap"></div>
+      <div class="card-footer"><button id="blitz-restart-btn" type="button" class="btn ghost">Nový šprint</button></div>
+    </section>
+
+    <section id="chain-screen" class="card play-card hidden anim-enter">
+      <div class="hud-top"><div class="hud-brand"><strong>Reťazec</strong><span id="chain-plus-badge" class="badge badge-gold hidden">PONOR+</span><span id="chain-scania-badge" class="badge badge-scania hidden">SCANIA V8</span></div><div class="hud-metrics"><div><span>Čas</span><strong id="chain-timer">25 s</strong></div><div><span>Reťaz</span><strong id="chain-count">0</strong></div><div><span>Body</span><strong id="chain-score">0</strong></div><div><span>Hĺbka</span><strong id="chain-depth">0 m</strong></div></div><button id="chain-menu-btn" type="button" class="btn ghost">Menu</button></div>
+      <div class="meta-row"><span id="chain-letter-badge" class="badge badge-rare">ĽUBOVOĽNÉ</span></div>
+      <div class="bar timer-bar"><div id="chain-timer-fill" class="bar-fill timer-fill-inner"></div></div>
+      <form id="chain-form" class="guess-form"><input id="chain-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Spojiť</button></form>
+      <div id="chain-feedback" class="feedback"></div>
+      <div id="chain-list" class="chips-wrap"></div>
+      <div class="card-footer"><button id="chain-finish-btn" type="button" class="btn ghost">Uložiť</button></div>
+    </section>
+
+    <section id="duo-screen" class="card play-card hidden anim-enter">
+      <div class="hud-top">
+        <div class="hud-brand"><strong>Súrodenecký duel (2P)</strong><span id="duo-turn-badge" class="badge badge-gold">Na ťahu: Ja</span></div>
+        <div class="hud-metrics"><div><span>Ja</span><strong id="duo-score-0">0 b</strong></div><div><span>Sestra</span><strong id="duo-score-1">0 b</strong></div><div><span>Kolo</span><strong id="duo-round">1 / 3</strong></div></div>
+        <button id="duo-menu-btn" type="button" class="btn ghost">Menu</button>
+      </div>
+      <div class="meta-row"><span id="duo-category" class="badge badge-rare">Kategória</span><span id="duo-progress" class="muted">Hráč 1 / 2</span></div>
+      <p id="duo-clue" class="clue"></p>
+      <form id="duo-form" class="guess-form"><input id="duo-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Zapísať ťah</button></form>
+      <div id="duo-feedback" class="feedback"></div>
+      <div id="duo-picks" class="chips-wrap"></div>
+      <div class="card-footer"><button id="duo-next-btn" type="button" class="btn primary hidden">Ďalší ťah</button><button id="duo-restart-btn" type="button" class="btn ghost">Nový duel</button></div>
+    </section>
+
+    <section id="crew-screen" class="card play-card hidden anim-enter">
+      <div class="hud-top">
+        <div class="hud-brand"><strong>Trojboj posádky (3P)</strong><span id="crew-turn-badge" class="badge badge-gold">Na ťahu: Ja</span></div>
+        <div class="hud-metrics"><div><span>Ja</span><strong id="crew-score-0">0 b</strong></div><div><span>Sestra</span><strong id="crew-score-1">0 b</strong></div><div><span>Tatko</span><strong id="crew-score-2">0 b</strong></div><div><span>Kolo</span><strong id="crew-round">1 / 3</strong></div></div>
+        <button id="crew-menu-btn" type="button" class="btn ghost">Menu</button>
+      </div>
+      <div class="meta-row"><span id="crew-category" class="badge badge-rare">Kategória</span><span id="crew-progress" class="muted">Hráč 1 / 3</span></div>
+      <p id="crew-clue" class="clue"></p>
+      <form id="crew-form" class="guess-form"><input id="crew-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Zapísať ťah</button></form>
+      <div id="crew-feedback" class="feedback"></div>
+      <div id="crew-picks" class="chips-wrap"></div>
+      <div class="card-footer"><button id="crew-next-btn" type="button" class="btn primary hidden">Ďalší ťah</button><button id="crew-restart-btn" type="button" class="btn ghost">Nový trojboj</button></div>
+    </section>
+
+    <section id="audit-screen" class="card play-card hidden anim-enter">
+      <div class="hud-top"><div class="hud-brand"><strong>Hĺbkový audit</strong><span class="badge badge-gold">PONOR+</span><span id="audit-scania-badge" class="badge badge-scania hidden">SCANIA V8</span></div><div class="hud-metrics"><div><span>Kolo</span><strong id="audit-round">1 / 5</strong></div><div><span>Body</span><strong id="audit-score">0</strong></div><div><span>Hĺbka</span><strong id="audit-depth">0 m</strong></div><div><span>Čas</span><strong id="audit-timer">25 s</strong></div></div><button id="audit-menu-btn" type="button" class="btn ghost">Menu</button></div>
+      <div class="meta-row"><span id="audit-category" class="badge badge-gold">Kategória</span></div>
+      <div class="bar timer-bar"><div id="audit-timer-fill" class="bar-fill timer-fill-inner"></div></div>
+      <p id="audit-clue" class="clue"></p>
+      <form id="audit-form" class="guess-form"><input id="audit-input" type="text" autocomplete="off" /><button type="submit" class="btn primary">Overiť</button></form>
+      <div id="audit-feedback" class="feedback"></div>
+      <div class="card-footer"><button id="audit-next-btn" type="button" class="btn primary hidden">Ďalší</button></div>
+    </section>
+  </main>
+
+  <script>
+    const RARITY_TIERS = {
+      plankton: { label: "Planktón", pts: 10, dive: 450, css: "badge-rare" },
+      crab: { label: "Krab", pts: 15, dive: 600, css: "badge-rare" },
+      shoal: { label: "Húf", pts: 30, dive: 1100, css: "badge-rare" },
+      shark: { label: "Žralok", pts: 60, dive: 1650, css: "badge-rare epic" },
+      kraken: { label: "Kraken", pts: 85, dive: 2150, css: "badge-rare mythic" },
+      ykb: { label: "You know ball", pts: 100, dive: 2600, css: "badge-gold" }
+    };
+    const VESSELS = [
+      { id: "standard", name: "Štandardný ponor", icon: "🚤", ptsMult: 1.0, diveMult: 1.0, extraSec: 0, requiresPlus: false, desc: "Vyvážený štart" },
+      { id: "bathyscaphe", name: "Bathysféra MK-II", icon: "🫧", ptsMult: 1.2, diveMult: 1.15, extraSec: 3, requiresPlus: false, desc: "+3 s · 1.2× body" },
+      { id: "scania", name: "Scania V8 Sonar", icon: "🚛", ptsMult: 1.45, diveMult: 1.25, extraSec: 2, requiresPlus: false, desc: "V8 · 1.45× body" },
+      { id: "ponor_plus", name: "PONOR+ VIP", icon: "🛸", ptsMult: 1.85, diveMult: 1.35, extraSec: 5, requiresPlus: true, desc: "Sonar ∞ · Bez limitu" }
+    ];
+    const OPEN_QUESTIONS = [
+      { category: "Slovenský film", clue: "Napíš reálny slovenský film.", sonarHint: "Obchod na korze, Čiara, Stanica", answers: { "PERINBABA": { tier: "plankton", canonical: "Perinbaba" }, "PELISKY": { tier: "shoal", canonical: "Pelíšky" }, "OBCHOD NA KORZE": { tier: "shark", canonical: "Obchod na korze" }, "CIARA": { tier: "kraken", canonical: "Čiara" }, "STANICA": { tier: "ykb", canonical: "Stanica" } } },
+      { category: "Hry & simulátory", clue: "Napíš reálnu hru alebo simulátor.", sonarHint: "BeamNG, Assetto Corsa, My Summer Car", answers: { "MINECRAFT": { tier: "plankton", canonical: "Minecraft" }, "FORTNITE": { tier: "plankton", canonical: "Fortnite" }, "ROCKET LEAGUE": { tier: "shoal", canonical: "Rocket League" }, "FORZA HORIZON 5": { tier: "shark", canonical: "Forza Horizon 5" }, "ETS2": { tier: "kraken", canonical: "ETS2" }, "BEAMNG": { tier: "kraken", canonical: "BeamNG.drive" }, "MY SUMMER CAR": { tier: "ykb", canonical: "My Summer Car" } } },
+      { category: "Európska doprava", clue: "Napíš značku nákladného auta.", sonarHint: "Scania, DAF, Tatra", answers: { "VOLVO": { tier: "plankton", canonical: "Volvo" }, "MAN": { tier: "crab", canonical: "MAN" }, "SCANIA": { tier: "shoal", canonical: "Scania" }, "DAF": { tier: "shark", canonical: "DAF" }, "IVECO": { tier: "kraken", canonical: "IVECO" }, "TATRA": { tier: "ykb", canonical: "Tatra" } } },
+      { category: "Slovenské mestá", clue: "Napíš slovenské mesto.", sonarHint: "Modra, Kremnica, Levoča", answers: { "BRATISLAVA": { tier: "plankton", canonical: "Bratislava" }, "TRNAVA": { tier: "shoal", canonical: "Trnava" }, "MODRA": { tier: "shark", canonical: "Modra" }, "KREMNICA": { tier: "kraken", canonical: "Kremnica" }, "LEVOCA": { tier: "ykb", canonical: "Levoča" } } },
+      { category: "Oceán & hĺbky", clue: "Napíš pojem z hlbokého mora.", sonarHint: "Bathysféra, Dumbo", answers: { "ZRALOK": { tier: "plankton", canonical: "Žralok" }, "SONAR": { tier: "shoal", canonical: "Sonar" }, "PERISKOP": { tier: "shark", canonical: "Periskop" }, "BATHYSFERA": { tier: "kraken", canonical: "Bathysféra" }, "DUMBO": { tier: "ykb", canonical: "Dumbo" } } },
+      { category: "Slovenská príroda", clue: "Napíš pohorie alebo vrch na Slovensku.", sonarHint: "Malé Karpaty, Muránska planina", answers: { "TATRY": { tier: "plankton", canonical: "Tatry" }, "FATRA": { tier: "shoal", canonical: "Fatra" }, "MALE KARPATY": { tier: "shark", canonical: "Malé Karpaty" }, "MURANSKA PLANINA": { tier: "ykb", canonical: "Muránska planina" } } },
+      { category: "Šport", clue: "Napíš šport alebo disciplínu.", sonarHint: "Hokejbal, Lacrosse", answers: { "FUTBAL": { tier: "plankton", canonical: "Futbal" }, "HOKEJ": { tier: "crab", canonical: "Hokej" }, "HOKEJBAL": { tier: "shark", canonical: "Hokejbal" }, "LACROSSE": { tier: "ykb", canonical: "Lacrosse" } } }
+    ];
+    const CHAIN_LEXICON = Object.assign({}, ...OPEN_QUESTIONS.map((q) => q.answers));
+    const DREAM_CODES = {
+      "SEN-PONOR-PLUS": { title: "PONOR+", rigLabel: "PONOR+ VIP", vesselId: "ponor_plus", unlocksPlus: true, bonusPts: 100, tags: ["PONOR+", "SONAR ∞", "BEZ LIMITU"] },
+      "SESTRA-PONOR": { title: "PONOR+ SESTRA", rigLabel: "Bathysféra MK-II", vesselId: "bathyscaphe", unlocksPlus: true, bonusPts: 75, tags: ["SESTRA", "PONOR+", "BEZ LIMITU"] },
+      "SCANIA-V8": { title: "SCANIA V8", rigLabel: "Scania V8 Sonar", vesselId: "scania", unlocksPlus: false, bonusPts: 50, tags: ["V8", "1.45× BODY"] }
+    };
+    const MAX_DEPTH = 10000, TARGET_FLOOR = 700, DAILY_ROUNDS = 7, DAILY_LIMIT = 5, BASE_SECONDS = 25, AUDIT_TIERS = new Set(["shark", "kraken", "ykb"]);
+    const norm = (s) => String(s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+    const todayKey = () => new Date().toISOString().slice(0, 10);
+    const getIssueNumber = () => 60 + Math.max(0, Math.floor((Date.parse(todayKey()) - Date.parse("2026-12-18")) / 86400000));
+    const readStore = (k, f) => { try { return localStorage.getItem(k) ?? f; } catch { return f; } };
+    const writeStore = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+    const triggerShake = (t) => { if (!t) return; t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake"); };
+    function shuffleArray(arr, useDaily = true) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor((useDaily ? ((i * 73 + 19) % 100) / 100 : Math.random()) * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }
+      return copy;
+    }
+    function classifyAnswer(map, raw, strict = true) {
+      const g = norm(raw);
+      if (!g || (strict && /(.)\1{2,}/.test(g))) return null;
+      return map[g] ? { tierKey: map[g].tier, matched: map[g].canonical } : null;
+    }
+    function createAudio() {
+      let ctx = null, enabled = true, preset = "sonar";
+      return {
+        play(type) {
+          if (!enabled) return;
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+            if (!ctx) ctx = new AC();
+            const osc = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
+            osc.type = type === "bad" ? "sawtooth" : "triangle";
+            osc.frequency.setValueAtTime(type === "unlock" ? 440 : type === "hit" ? 560 : 190, now);
+            osc.frequency.exponentialRampToValueAtTime(type === "unlock" ? 880 : type === "hit" ? 780 : 110, now + 0.22);
+            gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+            osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.26);
+          } catch {}
+        },
+        setPreset(p) { preset = p || "sonar"; },
+        toggle() { enabled = !enabled; return enabled; },
+        isEnabled() { return enabled; }
+      };
+    }
+
+    function boot() {
+      const audio = createAudio();
+      const el = Object.fromEntries(Array.from(document.querySelectorAll("[id]")).map((n) => [n.id.replace(/-([a-z])/g, (_, c) => c.toUpperCase()), n]));
+      let hasPonorPlus = false, selectedVesselId = "standard", ptsMult = 1, diveMult = 1, extraSec = 0;
+      let hudMode = "glass", audioPreset = "sonar", animSpeed = "normal", strictMode = true, dailySeed = true, shakeEnabled = true, showModules = true, bubbleCount = 18;
+      const usedCodes = new Set();
+      let quota = { date: todayKey(), used: 0 };
+      try { const q = JSON.parse(readStore("ponor_daily_quota", "{}")); if (q?.date === todayKey()) quota = q; } catch {}
+      let accounts = {}; try { accounts = JSON.parse(readStore("ponor_accounts", "{}")); } catch {}
+      let currentAccount = readStore("ponor_active_account", "") || "";
+      let stats = { hits: 0, tries: 0 }; try { stats = Object.assign(stats, JSON.parse(readStore("ponor_stats", "{}"))); } catch {}
+      let logbook = []; try { logbook = JSON.parse(readStore("ponor_logbook", "[]")); } catch {}
+      let players = []; try { players = JSON.parse(readStore("ponor_players", "[]")); } catch {}
+
+      let classicQueue = shuffleArray(OPEN_QUESTIONS, dailySeed).slice(0, DAILY_ROUNDS);
+      let index = 0, score = 0, depth = 0, streak = 0, sonarCharges = 2, timeLeft = BASE_SECONDS, timerId = null, done = false, picks = [];
+      let blitzTopic = OPEN_QUESTIONS[0], blitzLeft = 60, blitzId = null, blitzActive = false, blitzFound = new Map(), blitzScore = 0, blitzDepth = 0;
+      let chainLeft = 25, chainId = null, chainActive = false, chainUsed = new Set(), chainList = [], chainLetter = "", chainScore = 0, chainDepth = 0;
+      let auditQueue = [], auditIndex = 0, auditScore = 0, auditDepth = 0, auditLeft = 25, auditId = null, auditDone = false;
+
+      const duoPlayers = [{ label: "Ja", score: 0, depth: 0 }, { label: "Sestra", score: 0, depth: 0 }];
+      let duoQueue = [], duoRound = 0, duoTurn = 0, duoDone = false, duoPicks = [];
+
+      const crewPlayers = [{ label: "Ja", score: 0, depth: 0 }, { label: "Sestra", score: 0, depth: 0 }, { label: "Tatko", score: 0, depth: 0 }];
+      let crewQueue = [], crewRound = 0, crewTurn = 0, crewDone = false, crewPicks = [];
+
+      const getVessel = () => VESSELS.find((v) => v.id === selectedVesselId) || VESSELS[0];
+      const remainingQuota = () => (quota.date !== todayKey() && (quota = { date: todayKey(), used: 0 }), Math.max(0, DAILY_LIMIT - quota.used));
+      function consumeQuota() {
+        if (hasPonorPlus) return true;
+        if (remainingQuota() <= 0) { if (el.dreamStatus) { el.dreamStatus.textContent = "Denný limit 5/5 je vyčerpaný. Aktivuj SEN-PONOR-PLUS alebo SESTRA-PONOR."; el.dreamStatus.className = "feedback bad"; } return false; }
+        quota.used += 1; writeStore("ponor_daily_quota", JSON.stringify(quota)); return true;
+      }
+      function addLog(text) {
+        const t = new Date().toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+        logbook = [{ time: t, text }, ...logbook].slice(0, 6); writeStore("ponor_logbook", JSON.stringify(logbook));
+        if (el.menuLogbook) el.menuLogbook.innerHTML = logbook.map((x) => `<li><span>${x.text}</span><strong>${x.time}</strong></li>`).join("");
+      }
+      function recordAttempt(hit) {
+        stats.tries += 1; if (hit) stats.hits += 1; writeStore("ponor_stats", JSON.stringify(stats));
+        if (el.menuAccuracy) el.menuAccuracy.textContent = `${stats.tries ? Math.round((stats.hits / stats.tries) * 100) : 0}%`;
+      }
+      function saveRank(mode, s, d) {
+        const name = (currentAccount || el.myNick?.value || "").trim() || "Kapitán";
+        players.push({ name, mode, score: s, depth: d }); players.sort((a, b) => b.score - a.score); players = players.slice(0, 6);
+        writeStore("ponor_players", JSON.stringify(players)); renderBoard(); addLog(`${name}: ${mode} (${s} b)`);
+      }
+      function renderBoard() {
+        if (el.menuBest) el.menuBest.textContent = `${players[0]?.score || 0} b`;
+        if (el.menuScoreboard) el.menuScoreboard.innerHTML = players.length ? players.map((p, i) => `<li class="${i === 0 ? "top1" : ""}"><span>#${i + 1} ${p.name} · ${p.mode}</span><strong>${p.score} b</strong></li>`).join("") : "<li><span>Zatiaľ žiadne záznamy</span><span>—</span></li>";
+      }
+      function renderBubbles() {
+        if (!el.bubbles) return; el.bubbles.innerHTML = "";
+        for (let i = 0; i < bubbleCount; i++) {
+          const b = document.createElement("span"); b.className = "bubble"; const s = 5 + Math.random() * 10;
+          b.style.width = b.style.height = `${s}px`; b.style.left = `${Math.random() * 100}%`; b.style.animationDuration = `${6 + Math.random() * 8}s`;
+          el.bubbles.appendChild(b);
+        }
+      }
+      function syncUI() {
+        const v = getVessel(); ptsMult = v.ptsMult; diveMult = v.diveMult; extraSec = v.extraSec;
+        document.body.classList.toggle("hud-neon", hudMode === "neon"); document.body.classList.toggle("hud-cam", hudMode === "cam");
+        document.body.classList.toggle("ray-boost", hasPonorPlus); document.body.classList.toggle("rig-scania", v.id === "scania");
+        document.body.classList.toggle("anim-fast", animSpeed === "fast"); document.body.classList.toggle("anim-off", animSpeed === "off");
+        document.body.classList.toggle("hide-modules", !showModules);
+        if (el.dailyIssueTitle) el.dailyIssueTitle.textContent = `PONOR#${getIssueNumber()}+`;
+        [el.menuPlusBadge, el.gamePlusBadge, el.blitzPlusBadge, el.chainPlusBadge].forEach((n) => n?.classList.toggle("hidden", !hasPonorPlus));
+        [el.menuScaniaBadge, el.gameScaniaBadge, el.blitzScaniaBadge, el.chainScaniaBadge, el.auditScaniaBadge].forEach((n) => n?.classList.toggle("hidden", v.id !== "scania"));
+        if (el.menuQuotaBadge) el.menuQuotaBadge.textContent = hasPonorPlus ? "Limit: ∞ (PONOR+)" : `Limit: ${remainingQuota()} / ${DAILY_LIMIT}`;
+        if (el.menuQuotaStat) el.menuQuotaStat.textContent = hasPonorPlus ? "Bez limitu ∞" : `${remainingQuota()} / ${DAILY_LIMIT}`;
+        if (el.menuRig) el.menuRig.textContent = v.name; if (el.shipIcon) el.shipIcon.textContent = v.icon;
+        if (el.activeCaptainLabel) el.activeCaptainLabel.textContent = currentAccount || "Neprihlásený hosť";
+        el.logoutBtn?.classList.toggle("hidden", !currentAccount);
+        el.menuPlusPerks?.classList.toggle("hidden", !hasPonorPlus);
+        if (el.menuPerksText) el.menuPerksText.textContent = `PONOR+ aktívny · ${v.name} · Sonar ∞`;
+        if (el.sonarBtn) el.sonarBtn.textContent = hasPonorPlus ? "Sonar ∞" : `Sonar (${sonarCharges})`;
+        el.startAuditBtn?.classList.toggle("locked-mode", !hasPonorPlus);
+        if (el.auditLockLabel) el.auditLockLabel.textContent = hasPonorPlus ? "Odomknuté" : "Vyžaduje PONOR+";
+        if (el.vesselGrid) {
+          el.vesselGrid.innerHTML = VESSELS.map((x) => {
+            const locked = x.requiresPlus && !hasPonorPlus, sel = x.id === selectedVesselId;
+            return `<button type="button" class="vessel-card ${sel ? "selected" : ""} ${locked ? "locked" : ""}" data-v="${x.id}"><div class="vessel-top"><span>${x.icon} ${x.name}</span><span>${sel ? "✓" : locked ? "🔒" : ""}</span></div><div class="vessel-meta">${x.desc}</div></button>`;
+          }).join("");
+          el.vesselGrid.querySelectorAll(".vessel-card").forEach((b) => b.addEventListener("click", () => {
+            const id = b.getAttribute("data-v"); if (id === "ponor_plus" && !hasPonorPlus) return;
+            selectedVesselId = id; syncUI();
+          }));
+        }
+      }
+      function stopTimers() { [timerId, blitzId, chainId, auditId].forEach((id) => id && clearInterval(id)); timerId = blitzId = chainId = auditId = null; }
+      function showScreen(target) { stopTimers(); [el.menuScreen, el.gameScreen, el.blitzScreen, el.chainScreen, el.duoScreen, el.crewScreen, el.auditScreen].forEach((s) => s?.classList.add("hidden")); target?.classList.remove("hidden"); syncUI(); }
+
+      function activateDreamCode() {
+        const code = norm(el.dreamCodeInput?.value).replace(/\s+/g, "-");
+        const pack = DREAM_CODES[code];
+        if (!pack) { audio.play("bad"); triggerShake(el.dreamCodeInput); if (el.dreamStatus) { el.dreamStatus.textContent = "Neplatný kód. Použi SEN-PONOR-PLUS, SESTRA-PONOR alebo SCANIA-V8."; el.dreamStatus.className = "feedback bad"; } return; }
+        const first = !usedCodes.has(code); usedCodes.add(code);
+        if (pack.unlocksPlus) hasPonorPlus = true;
+        selectedVesselId = pack.vesselId; if (first) { score += pack.bonusPts; addLog(`Kód ${code}`); }
+        audio.play("unlock"); syncUI();
+        if (el.dreamStatus) { el.dreamStatus.textContent = `Aktivované: ${pack.title} (+${pack.bonusPts} b)`; el.dreamStatus.className = "feedback ok"; }
+        if (el.unlockTitle) el.unlockTitle.textContent = pack.title;
+        if (el.unlockSub) el.unlockSub.textContent = `Plavidlo: ${pack.rigLabel}`;
+        if (el.unlockTags) el.unlockTags.innerHTML = pack.tags.map((t) => `<span class="badge badge-gold">${t}</span>`).join("");
+        el.unlockOverlay?.classList.remove("hidden");
+      }
+      el.dreamCodeBtn?.addEventListener("click", activateDreamCode);
+      el.dreamCodeInput?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); activateDreamCode(); } });
+      el.unlockCloseBtn?.addEventListener("click", () => el.unlockOverlay?.classList.add("hidden"));
+
+      el.openAuthBtn?.addEventListener("click", () => el.authOverlay?.classList.remove("hidden"));
+      el.authCloseBtn?.addEventListener("click", () => el.authOverlay?.classList.add("hidden"));
+      el.authRegisterBtn?.addEventListener("click", () => {
+        const n = (el.authNick?.value || "").trim(); if (n.length < 2) return;
+        accounts[n] = { pin: (el.authPin?.value || "").trim() }; currentAccount = n;
+        writeStore("ponor_accounts", JSON.stringify(accounts)); writeStore("ponor_active_account", n);
+        syncUI(); el.authOverlay?.classList.add("hidden");
+      });
+      el.authLoginBtn?.addEventListener("click", () => {
+        const n = (el.authNick?.value || "").trim(); if (!accounts[n]) return;
+        currentAccount = n; writeStore("ponor_active_account", n); syncUI(); el.authOverlay?.classList.add("hidden");
+      });
+      el.logoutBtn?.addEventListener("click", () => { currentAccount = ""; writeStore("ponor_active_account", ""); syncUI(); });
+
+      el.openSettingsBtn?.addEventListener("click", () => el.settingsOverlay?.classList.remove("hidden"));
+      el.settingsCloseBtn?.addEventListener("click", () => el.settingsOverlay?.classList.add("hidden"));
+      el.settingsSaveBtn?.addEventListener("click", () => {
+        hudMode = el.setHud?.value || "glass"; audioPreset = el.setAudioPreset?.value || "sonar";
+        bubbleCount = Number(el.setBubbles?.value ?? 18); animSpeed = el.setAnimSpeed?.value || "normal";
+        strictMode = Boolean(el.setStrict?.checked); dailySeed = Boolean(el.setDailySeed?.checked);
+        shakeEnabled = Boolean(el.setShake?.checked); showModules = Boolean(el.setShowModules?.checked);
+        renderBubbles(); syncUI(); el.settingsOverlay?.classList.add("hidden");
+      });
+      el.settingsResetQuotaBtn?.addEventListener("click", () => { quota = { date: todayKey(), used: 0 }; writeStore("ponor_daily_quota", JSON.stringify(quota)); syncUI(); el.settingsOverlay?.classList.add("hidden"); });
+      el.settingsResetBtn?.addEventListener("click", () => { hudMode = "glass"; bubbleCount = 18; animSpeed = "normal"; strictMode = true; showModules = true; renderBubbles(); syncUI(); el.settingsOverlay?.classList.add("hidden"); });
+
+      el.soundToggleBtn?.addEventListener("click", () => { el.soundToggleBtn.textContent = `Zvuk: ${audio.toggle() ? "ZAP" : "VYP"}`; });
+      el.clearBoardBtn?.addEventListener("click", () => { players = []; writeStore("ponor_players", "[]"); renderBoard(); });
+      [el.toMenuBtn, el.endMenuBtn, el.blitzMenuBtn, el.chainMenuBtn, el.duoMenuBtn, el.crewMenuBtn, el.auditMenuBtn].forEach((b) => b?.addEventListener("click", () => showScreen(el.menuScreen)));
+
+      function updateClassicHud() {
+        const r = Math.min(depth, MAX_DEPTH) / MAX_DEPTH;
+        if (el.depth) el.depth.textContent = depth ? `-${depth} m` : "0 m";
+        if (el.subLabel) el.subLabel.textContent = el.depth?.textContent || "0 m";
+        if (el.score) el.score.textContent = `${score} / ${TARGET_FLOOR}`;
+        if (el.streak) el.streak.textContent = streak;
+        if (el.subWrap) el.subWrap.style.transform = `translate(-50%, ${Math.round(r * 102)}px)`;
+        if (el.picksSummary) el.picksSummary.innerHTML = picks.map((p) => `<span class="chip-ok">${p.word}<span class="chip-meta">${p.tier} +${p.pts}</span></span>`).join("");
+      }
+      function loadClassicRound() {
+        if (index >= classicQueue.length) { saveRank("Denný ponor", score, depth); el.gameCard?.classList.add("hidden"); el.endCard?.classList.remove("hidden"); if (el.endSummary) el.endSummary.textContent = `Skóre: ${score} b · Hĺbka: -${depth} m`; return; }
+        const q = classicQueue[index]; done = false; timeLeft = BASE_SECONDS + extraSec; updateClassicHud();
+        if (el.category) el.category.textContent = q.category; if (el.roundInfo) el.roundInfo.textContent = `${index + 1} / ${classicQueue.length}`;
+        if (el.progressFill) el.progressFill.style.width = `${Math.round((index / classicQueue.length) * 100)}%`;
+        if (el.clue) el.clue.textContent = q.clue; if (el.feedback) el.feedback.textContent = "";
+        el.sonarTip?.classList.add("hidden"); el.nextBtn?.classList.add("hidden");
+        if (el.guessInput) { el.guessInput.disabled = false; el.guessInput.value = ""; el.guessInput.focus(); }
+        timerId = setInterval(() => { timeLeft -= 1; if (el.timer) el.timer.textContent = `${Math.max(0, timeLeft)} s`; if (el.timerFill) el.timerFill.style.width = `${Math.max(0, (timeLeft / (BASE_SECONDS + extraSec)) * 100)}%`; if (timeLeft <= 0) { stopTimers(); done = true; el.nextBtn?.classList.remove("hidden"); } }, 1000);
+      }
+      el.startClassicBtn?.addEventListener("click", () => { if (!consumeQuota()) return; classicQueue = shuffleArray(OPEN_QUESTIONS, dailySeed).slice(0, DAILY_ROUNDS); index = score = depth = streak = 0; picks = []; el.endCard?.classList.add("hidden"); el.gameCard?.classList.remove("hidden"); showScreen(el.gameScreen); loadClassicRound(); });
+      el.guessForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (done) return;
+        const res = classifyAnswer(classicQueue[index].answers, el.guessInput?.value, strictMode);
+        if (!res) { recordAttempt(false); audio.play("bad"); if (shakeEnabled) triggerShake(el.gameCard); if (el.feedback) { el.feedback.textContent = "Neuznané."; el.feedback.className = "feedback bad"; } return; }
+        recordAttempt(true); const t = RARITY_TIERS[res.tierKey]; const g = Math.round(t.pts * ptsMult);
+        stopTimers(); done = true; streak += 1; score += g; depth = Math.min(MAX_DEPTH, depth + Math.round(t.dive * diveMult));
+        picks.push({ word: res.matched, tier: t.label, pts: g }); updateClassicHud(); audio.play("hit");
+        if (el.feedback) { el.feedback.textContent = `${res.matched} → ${t.label} (+${g} b)`; el.feedback.className = "feedback ok"; }
+        el.nextBtn?.classList.remove("hidden");
+      });
+      el.sonarBtn?.addEventListener("click", () => { if (!hasPonorPlus && sonarCharges <= 0) return; if (!hasPonorPlus) sonarCharges -= 1; syncUI(); if (el.sonarTip) { el.sonarTip.textContent = `Sonar: ${classicQueue[index].sonarHint}`; el.sonarTip.classList.remove("hidden"); } });
+      el.nextBtn?.addEventListener("click", () => { index += 1; loadClassicRound(); });
+      el.resetBtn?.addEventListener("click", () => { index = score = depth = streak = 0; picks = []; loadClassicRound(); });
+      el.endBtn?.addEventListener("click", () => { index = classicQueue.length; loadClassicRound(); });
+      el.backBtn?.addEventListener("click", () => { el.endCard?.classList.add("hidden"); el.gameCard?.classList.remove("hidden"); index = score = depth = streak = 0; picks = []; loadClassicRound(); });
+
+      el.startBlitzBtn?.addEventListener("click", () => {
+        if (!consumeQuota()) return; blitzTopic = OPEN_QUESTIONS[Math.floor(Math.random() * OPEN_QUESTIONS.length)];
+        blitzLeft = 60; blitzActive = true; blitzFound.clear(); blitzScore = blitzDepth = 0;
+        showScreen(el.blitzScreen); if (el.blitzTopicBadge) el.blitzTopicBadge.textContent = `Téma: ${blitzTopic.category}`; if (el.blitzClue) el.blitzClue.textContent = blitzTopic.clue;
+        blitzId = setInterval(() => { blitzLeft -= 1; if (el.blitzTimer) el.blitzTimer.textContent = `${Math.max(0, blitzLeft)} s`; if (el.blitzTimerFill) el.blitzTimerFill.style.width = `${(blitzLeft / 60) * 100}%`; if (blitzLeft <= 0) { stopTimers(); blitzActive = false; saveRank("Rýchloponor", blitzScore, blitzDepth); } }, 1000);
+      });
+      el.blitzForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (!blitzActive) return;
+        const res = classifyAnswer(blitzTopic.answers, el.blitzInput?.value, strictMode); if (el.blitzInput) el.blitzInput.value = "";
+        if (!res || blitzFound.has(res.matched)) { audio.play("bad"); return; }
+        const t = RARITY_TIERS[res.tierKey]; blitzFound.set(res.matched, t.label); blitzScore += Math.round(t.pts * ptsMult); blitzDepth += Math.round(t.dive * 0.4 * diveMult);
+        audio.play("hit"); if (el.blitzCount) el.blitzCount.textContent = blitzFound.size; if (el.blitzScore) el.blitzScore.textContent = blitzScore; if (el.blitzDepth) el.blitzDepth.textContent = `-${blitzDepth} m`;
+        if (el.blitzFound) el.blitzFound.innerHTML = Array.from(blitzFound.entries()).map(([w, l]) => `<span class="chip-ok">${w}<span class="chip-meta">${l}</span></span>`).join("");
+      });
+      el.blitzRestartBtn?.addEventListener("click", () => el.startBlitzBtn?.click());
+
+      el.startChainBtn?.addEventListener("click", () => {
+        if (!consumeQuota()) return; chainLeft = 25; chainActive = true; chainUsed.clear(); chainList = []; chainLetter = ""; chainScore = chainDepth = 0;
+        showScreen(el.chainScreen);
+        chainId = setInterval(() => { chainLeft -= 1; if (el.chainTimer) el.chainTimer.textContent = `${Math.max(0, chainLeft)} s`; if (el.chainTimerFill) el.chainTimerFill.style.width = `${(chainLeft / 25) * 100}%`; if (chainLeft <= 0) { stopTimers(); chainActive = false; saveRank("Reťazec", chainScore, chainDepth); } }, 1000);
+      });
+      el.chainForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (!chainActive) return;
+        const res = classifyAnswer(CHAIN_LEXICON, el.chainInput?.value, strictMode); if (el.chainInput) el.chainInput.value = "";
+        const k = res ? norm(res.matched) : "";
+        if (!res || chainUsed.has(res.matched) || (chainLetter && !k.startsWith(chainLetter))) { audio.play("bad"); return; }
+        const t = RARITY_TIERS[res.tierKey]; chainUsed.add(res.matched); chainList.push(res.matched); chainLetter = k.slice(-1);
+        chainScore += Math.round(t.pts * ptsMult); chainDepth += Math.round(t.dive * 0.4 * diveMult); chainLeft = 25; audio.play("hit");
+        if (el.chainCount) el.chainCount.textContent = chainList.length; if (el.chainScore) el.chainScore.textContent = chainScore; if (el.chainDepth) el.chainDepth.textContent = `-${chainDepth} m`;
+        if (el.chainLetterBadge) el.chainLetterBadge.textContent = `Ďalšie písmeno: ${chainLetter}`;
+        if (el.chainList) el.chainList.innerHTML = chainList.map((w) => `<span class="chip-ok">${w}</span>`).join("");
+      });
+      el.chainFinishBtn?.addEventListener("click", () => { stopTimers(); chainActive = false; saveRank("Reťazec", chainScore, chainDepth); });
+
+      function renderDuo() {
+        duoPlayers.forEach((p, i) => { const n = document.getElementById(`duo-score-${i}`); if (n) n.textContent = `${p.score} b`; });
+        const p = duoPlayers[duoTurn] || duoPlayers[0];
+        if (el.duoTurnBadge) el.duoTurnBadge.textContent = `Na ťahu: ${p.label}`;
+        if (el.duoRound) el.duoRound.textContent = `${Math.min(duoRound + 1, 3)} / 3`;
+        if (el.duoProgress) el.duoProgress.textContent = `Hráč ${duoTurn + 1} / 2`;
+        if (el.duoPicks) el.duoPicks.innerHTML = duoPicks.map((x) => `<span class="chip-ok">${x.who}: ${x.word} +${x.pts}</span>`).join("");
+      }
+      function loadDuoTurn() {
+        if (duoRound >= 3) {
+          const w = [...duoPlayers].sort((a, b) => b.score - a.score)[0];
+          if (el.duoClue) el.duoClue.textContent = `Koniec! Vyhráva ${w.label} (${w.score} b).`;
+          saveRank(`Duel 2P (${w.label})`, w.score, w.depth); return;
+        }
+        const q = duoQueue[duoRound], p = duoPlayers[duoTurn]; duoDone = false; renderDuo();
+        if (el.duoCategory) el.duoCategory.textContent = q.category;
+        if (el.duoClue) el.duoClue.textContent = `${p.label} — ${q.clue}`;
+        if (el.duoFeedback) el.duoFeedback.textContent = ""; el.duoNextBtn?.classList.add("hidden");
+        if (el.duoInput) { el.duoInput.disabled = false; el.duoInput.value = ""; el.duoInput.focus(); }
+      }
+      el.startDuoBtn?.addEventListener("click", () => { duoQueue = shuffleArray(OPEN_QUESTIONS, false).slice(0, 3); duoPlayers.forEach((p) => p.score = p.depth = 0); duoRound = duoTurn = 0; duoPicks = []; showScreen(el.duoScreen); loadDuoTurn(); });
+      el.duoRestartBtn?.addEventListener("click", () => el.startDuoBtn?.click());
+      el.duoForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (duoDone || duoRound >= 3) return;
+        const res = classifyAnswer(duoQueue[duoRound].answers, el.duoInput?.value, strictMode);
+        if (!res) { audio.play("bad"); triggerShake(el.duoScreen); if (el.duoFeedback) el.duoFeedback.textContent = "Neuznané."; return; }
+        const t = RARITY_TIERS[res.tierKey], g = Math.round(t.pts * ptsMult), p = duoPlayers[duoTurn];
+        p.score += g; p.depth += Math.round(t.dive * diveMult); duoPicks.push({ who: p.label, word: res.matched, pts: g }); duoDone = true;
+        audio.play("hit"); renderDuo(); if (el.duoFeedback) el.duoFeedback.textContent = `${p.label}: ${res.matched} (+${g} b)`; el.duoNextBtn?.classList.remove("hidden");
+      });
+      el.duoNextBtn?.addEventListener("click", () => { duoTurn += 1; if (duoTurn >= 2) { duoTurn = 0; duoRound += 1; } loadDuoTurn(); });
+
+      function renderCrew() {
+        crewPlayers.forEach((p, i) => { const n = document.getElementById(`crew-score-${i}`); if (n) n.textContent = `${p.score} b`; });
+        const p = crewPlayers[crewTurn] || crewPlayers[0];
+        if (el.crewTurnBadge) el.crewTurnBadge.textContent = `Na ťahu: ${p.label}`;
+        if (el.crewRound) el.crewRound.textContent = `${Math.min(crewRound + 1, 3)} / 3`;
+        if (el.crewProgress) el.crewProgress.textContent = `Hráč ${crewTurn + 1} / 3`;
+        if (el.crewPicks) el.crewPicks.innerHTML = crewPicks.map((x) => `<span class="chip-ok">${x.who}: ${x.word} +${x.pts}</span>`).join("");
+      }
+      function loadCrewTurn() {
+        if (crewRound >= 3) {
+          const w = [...crewPlayers].sort((a, b) => b.score - a.score)[0];
+          if (el.crewClue) el.crewClue.textContent = `Koniec! Vyhráva ${w.label} (${w.score} b).`;
+          saveRank(`Trojboj 3P (${w.label})`, w.score, w.depth); return;
+        }
+        const q = crewQueue[crewRound], p = crewPlayers[crewTurn]; crewDone = false; renderCrew();
+        if (el.crewCategory) el.crewCategory.textContent = q.category;
+        if (el.crewClue) el.crewClue.textContent = `${p.label} — ${q.clue}`;
+        if (el.crewFeedback) el.crewFeedback.textContent = ""; el.crewNextBtn?.classList.add("hidden");
+        if (el.crewInput) { el.crewInput.disabled = false; el.crewInput.value = ""; el.crewInput.focus(); }
+      }
+      el.startCrewBtn?.addEventListener("click", () => { crewQueue = shuffleArray(OPEN_QUESTIONS, false).slice(0, 3); crewPlayers.forEach((p) => p.score = p.depth = 0); crewRound = crewTurn = 0; crewPicks = []; showScreen(el.crewScreen); loadCrewTurn(); });
+      el.crewRestartBtn?.addEventListener("click", () => el.startCrewBtn?.click());
+      el.crewForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (crewDone || crewRound >= 3) return;
+        const res = classifyAnswer(crewQueue[crewRound].answers, el.crewInput?.value, strictMode);
+        if (!res) { audio.play("bad"); triggerShake(el.crewScreen); if (el.crewFeedback) el.crewFeedback.textContent = "Neuznané."; return; }
+        const t = RARITY_TIERS[res.tierKey], g = Math.round(t.pts * ptsMult), p = crewPlayers[crewTurn];
+        p.score += g; p.depth += Math.round(t.dive * diveMult); crewPicks.push({ who: p.label, word: res.matched, pts: g }); crewDone = true;
+        audio.play("hit"); renderCrew(); if (el.crewFeedback) el.crewFeedback.textContent = `${p.label}: ${res.matched} (+${g} b)`; el.crewNextBtn?.classList.remove("hidden");
+      });
+      el.crewNextBtn?.addEventListener("click", () => { crewTurn += 1; if (crewTurn >= 3) { crewTurn = 0; crewRound += 1; } loadCrewTurn(); });
+
+      function loadAudit() {
+        if (auditIndex >= auditQueue.length) { saveRank("Audit", auditScore, auditDepth); return; }
+        const q = auditQueue[auditIndex]; auditDone = false; auditLeft = 25;
+        if (el.auditRound) el.auditRound.textContent = `${auditIndex + 1} / 5`; if (el.auditCategory) el.auditCategory.textContent = q.category; if (el.auditClue) el.auditClue.textContent = q.clue;
+        el.auditNextBtn?.classList.add("hidden"); if (el.auditInput) { el.auditInput.disabled = false; el.auditInput.value = ""; el.auditInput.focus(); }
+        auditId = setInterval(() => { auditLeft -= 1; if (el.auditTimer) el.auditTimer.textContent = `${Math.max(0, auditLeft)} s`; if (auditLeft <= 0) { clearInterval(auditId); auditDone = true; el.auditNextBtn?.classList.remove("hidden"); } }, 1000);
+      }
+      el.startAuditBtn?.addEventListener("click", () => { if (!hasPonorPlus) return; auditQueue = shuffleArray(OPEN_QUESTIONS, false).slice(0, 5); auditIndex = auditScore = auditDepth = 0; showScreen(el.auditScreen); loadAudit(); });
+      el.auditForm?.addEventListener("submit", (e) => {
+        e.preventDefault(); if (auditDone) return;
+        const res = classifyAnswer(auditQueue[auditIndex].answers, el.auditInput?.value, strictMode);
+        if (!res || !AUDIT_TIERS.has(res.tierKey)) { audio.play("bad"); return; }
+        clearInterval(auditId); auditDone = true; const t = RARITY_TIERS[res.tierKey]; auditScore += Math.round(t.pts * ptsMult); auditDepth += Math.round(t.dive * diveMult);
+        if (el.auditScore) el.auditScore.textContent = auditScore; if (el.auditDepth) el.auditDepth.textContent = `-${auditDepth} m`; if (el.auditFeedback) el.auditFeedback.textContent = `${res.matched} (${t.label})`;
+        el.auditNextBtn?.classList.remove("hidden");
+      });
+      el.auditNextBtn?.addEventListener("click", () => { auditIndex += 1; loadAudit(); });
+
+      renderBubbles(); syncUI(); renderBoard();
+      if (el.menuLogbook) el.menuLogbook.innerHTML = logbook.map((x) => `<li><span>${x.text}</span><strong>${x.time}</strong></li>`).join("");
+    }
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", boot) : boot();
+  </script>
+</body>
+</html>
